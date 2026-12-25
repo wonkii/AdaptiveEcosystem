@@ -66,7 +66,8 @@ private:
 	bool LoadInputs(FString& OutError);
 	bool ScanAndBuild(FString& OutError, bool bLastTry);
 	void ChooseCenter();
-	void StepSim();
+	friend class FEcoR10ParallelStepTest;
+	void StepSim(int32 ParallelMode, struct FEcoR10PhaseTiming* Timing = nullptr);
 	void SyncBodies(double Alpha, float DeltaTime);
 	void HandleKeys();
 	void UpdateCamera(float DeltaTime);

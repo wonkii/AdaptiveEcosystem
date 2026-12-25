@@ -2,6 +2,7 @@
 
 #include "AI/Policy/EcoBehaviorFragments.h"
 #include "AI/Policy/EcoDeerEncounterLearning.h"
+#include "AI/Policy/EcoDeerFootstepHabituation.h"
 #include "AI/Behavior/EcoSpeciesAIFragments.h"
 #include "AI/Behavior/StateTree/EcoV3DeerDecisionTree.h"
 #include "Creature/Runtime/EcoCreatureMovement.h"
@@ -119,6 +120,8 @@ namespace EcoPolicyV3IntegratedProcImpl
         double DeerExperienceTime = 0.;
         double RegionalPlayerAttitude = 0.;
         UEcoDeerEncounterLearning* EncounterLearning = nullptr;
+        UEcoDeerFootstepHabituation* Footsteps = nullptr;
+        const EcoPolicyV3::FPolicyNetV3* FootstepParent = nullptr;
         double RegionalPlayerDamage = 0.;
         double RegionalPlayerFeeding = 0.;
         bool bStaticMeshContact = false;
@@ -258,12 +261,12 @@ namespace EcoPolicyV3IntegratedProcImpl
     }
     void ObservePlayers(const FMoveAdapter& A,EcoLifeV3::FMemory& Memory,const EcoWorldV3::FVec2& Position,
         const EcoWorldV3::FVec2& Head,double GroundZ,double Now,double Fov,double Radius,FName Species,
-        FEcoDeerPlayerEncounter* Encounter = nullptr)
+        FEcoDeerPlayerEncounter* Encounter = nullptr, int64 FootstepListener = 0)
     {
         const auto* Set = A.Combat ? A.Combat->FootstepAudioSet.Get() : nullptr;
         const auto* Listener = Set ? Set->FindProfile(Species) : nullptr;
         if(Now<Memory.NextScan)return;
-        Memory.NextScan=Now+(Listener||Encounter?.35:1.);Memory.Age(Now);
+        Memory.NextScan=Now+(Listener||Encounter||FootstepListener>0?.35:1.);Memory.Age(Now);
         double Best=MAX_dbl;const EcoObservationV3::FThreatInput* Seen=nullptr;
         for(size_t K=0;K<A.Ctx->PlayerSamples.size();++K){
             const auto& Player=A.Ctx->PlayerSamples[K];
@@ -276,12 +279,20 @@ namespace EcoPolicyV3IntegratedProcImpl
             if(A.Sub->GetWorld()->LineTraceTestByObjectType(Start,End,FCollisionObjectQueryParams(ECC_WorldStatic),FCollisionQueryParams(SCENE_QUERY_STAT(EcoLifeEncounter),false)))continue;
             Seen=&Player;Best=D;
         }
-        if(!Seen){
+        if (!Seen)
+        {
             if (Encounter) Encounter->SeenAt = -1.;
-            Memory.PursuitExposure=FMath::Max(0.,Memory.PursuitExposure-1);
+            Memory.PursuitExposure = FMath::Max(0., Memory.PursuitExposure - 1.);
+        }
+        if (!Seen || FootstepListener > 0) {
             // Read the position of the recorded emission.
             const FEcoLifeNoiseSample* Heard=nullptr;double Nearest=MAX_dbl;float BestSignal=0.f;
-            for(const auto& N:A.Ctx->PlayerNoises){
+            // The experiment walks the emission sequence forward. Legacy selection retains its original ordering.
+            for (int32 Slot = 0; Slot < A.Ctx->PlayerNoises.Num(); ++Slot) {
+                const auto& N = A.Ctx->PlayerNoises[FootstepListener > 0 ? A.Ctx->PlayerNoises.Num() - 1 - Slot : Slot];
+                const bool bDirect = FootstepListener > 0 && N.FootstepPlayer.IsValid()
+                    && (N.Gait == EcoNoise::EGait::Walk || N.Gait == EcoNoise::EGait::Run);
+                if (Seen && !bDirect) continue;
                 const double D=FMath::Sqrt(FMath::Square(N.X-Position.X)+FMath::Square(N.Y-Position.Y));
                 if(Now<N.Time||Now-N.Time>UEcoNoiseSubsystem::EventLifetime)continue;
                 const float SourceRange = Listener && N.Confidence > 0. ? float(N.Range * EcoRepertoireV3::kUnitCm / N.Confidence) : 0.f;
@@ -289,19 +300,26 @@ namespace EcoPolicyV3IntegratedProcImpl
                 const float Weather = float(A.Ctx->Sim.Weather.Hear);
                 if (Listener)
                 {
-                    if (EcoFootsteps::HearingStrength(*Listener, DistanceCm, SourceRange, float(N.Confidence), Weather, false) <= BestSignal) continue;
+                    if (EcoFootsteps::HearingStrength(*Listener, DistanceCm, SourceRange, float(N.Confidence), Weather, false) <= (bDirect ? 0.f : BestSignal)) continue;
                 }
-                else if(D>=Nearest||D>N.Range*A.Ctx->Sim.Weather.Hear)continue;
+                else if((!bDirect&&D>=Nearest)||D>N.Range*A.Ctx->Sim.Weather.Hear)continue;
                 const FVector Start=A.Ctx->UnitsToCm(Position.X,Position.Y,GroundZ)+FVector(0,0,75);
                 const FVector End=A.Ctx->UnitsToCm(N.X,N.Y,N.Z)+FVector(0,0,75);
                 const bool Blocked=A.Sub->GetWorld()->LineTraceTestByObjectType(Start,End,FCollisionObjectQueryParams(ECC_WorldStatic),FCollisionQueryParams(SCENE_QUERY_STAT(EcoLifeHearing),false));
+                float Signal = float(N.Confidence);
                 if (Listener)
                 {
-                    const float Signal = EcoFootsteps::HearingStrength(*Listener, DistanceCm, SourceRange, float(N.Confidence), Weather, Blocked);
-                    if (Signal <= BestSignal) continue;
-                    BestSignal = Signal;
+                    Signal = EcoFootsteps::HearingStrength(*Listener, DistanceCm, SourceRange, float(N.Confidence), Weather, Blocked);
+                    if (Signal <= (bDirect ? 0.f : BestSignal)) continue;
                 }
                 else if(Blocked&&D>N.Range*A.Ctx->Sim.Weather.Hear*.25)continue;
+                if (bDirect)
+                {
+                    A.Footsteps->Hear(A.RegionId, FootstepListener, N.FootstepPlayer, N.Id, N.Gait, Signal,
+                        End - FVector(0, 0, 75), Start - FVector(0, 0, 75), Seen != nullptr, N.ServerCueAge);
+                    continue;
+                }
+                BestSignal = Listener ? Signal : 0.f;
                 Heard=&N;Nearest=D;
             }
             if (Heard && Memory.Observe(Heard->bShot ? EcoLifeV3::EEncounter::Surprise : EcoLifeV3::EEncounter::Noise,EcoLifeV3::Mix(Heard->Id)^0xF00757E950000000ULL,
@@ -312,8 +330,8 @@ namespace EcoPolicyV3IntegratedProcImpl
                     TEXT("[Eco Footstep Hearing] Species=%s Source=%s Signal=%.3f Reaction=Memory"),
                     *Species.ToString(), Heard->bShot ? TEXT("Player.Shot") : TEXT("Player.Footstep"), BestSignal);
             }
-            return;
         }
+        if (!Seen) return;
         const double Closing=((Position.X-Seen->X)*Seen->VelX+(Position.Y-Seen->Y)*Seen->VelY)/Best;
         if (Encounter)
         {
@@ -789,8 +807,10 @@ namespace EcoPolicyV3IntegratedProcImpl
                     if (bRegional) Encounter.Region = DeerRow.Region;
                 }
                 const double SightRadius = EcoWorldV3::SeePredNow(A.Ctx->Sim);
+                const bool bUseFootsteps = A.Footsteps && DeerRow.Region == A.RegionId;
                 if (Awake) ObservePlayers(A, Memory, H.Body->Pos, H.Body->Head, DeerRow.Int->GroundZ, SimTime,
-                    A.Ctx->Sim.ObsCfg.ThreatFovCos, SightRadius, NativeDeerSpecies, bRegional ? &Encounter : nullptr);
+                    A.Ctx->Sim.ObsCfg.ThreatFovCos, SightRadius, NativeDeerSpecies, bRegional ? &Encounter : nullptr,
+                    bUseFootsteps ? DeerRow.Id : 0);
                 double X=Memory.LastX-H.Body->Pos.X,Y=Memory.LastY-H.Body->Pos.Y;
                 double Distance=FMath::Sqrt(X*X+Y*Y);
                 const bool bSocialOwnsControl = bUseSocialControl && DeerRow.SocialAudit
@@ -923,6 +943,54 @@ namespace EcoPolicyV3IntegratedProcImpl
                 const double Speed=Life.SpeedScale(SimTime) * (bRunning ? Traits.DriveScale() : 1.);
                 H.Control->Velocity.X*=Speed;H.Control->Velocity.Y*=Speed;
                 H.Control->DrainMult*=Life.Maintenance() * (bRunning ? Traits.ActiveCost() : Traits.RestCost());
+                if (bUseFootsteps)
+                {
+                    using EcoDeerFootsteps::EPhase;
+                    FName Block;
+                    if (!Awake) Block = TEXT("Sleep");
+                    else if (bTraveling || bWaitingForRegion) Block = TEXT("Journey");
+                    else if (bRecentDamage) Block = TEXT("Damage");
+                    else if (bSocialOwnsControl) Block = TEXT("SocialControl");
+                    else if (H.Perception->Threat.PredCount > 0 || H.Decision->KeepActive == EcoWorldV3::kKeepPanic
+                        || H.Rep->Behavior == EcoRepertoireV3::kFlee) Block = TEXT("NativeEscape");
+                    else if (H.Decision->KeepActive == EcoWorldV3::kKeepShelter || H.Rep->Behavior == EcoRepertoireV3::kHide
+                        || Life.Residence.Phase != 0) Block = TEXT("Refuge");
+                    else if (bRecentAlarm) Block = TEXT("Alarm");
+                    else if (Response == EcoLifeV3::EResponse::Retreat || Regional.Response != EEcoDeerPlayerResponse::None)
+                        Block = TEXT("PlayerEncounter");
+
+                    float Obs[EcoPolicyV3::kMaxObsDim];
+                    const float* Input = A.FootstepParent
+                        ? EcoWorldV3::Detail::NetInputOf(*H.Perception, A.FootstepParent->ObsDim, Obs) : nullptr;
+                    const auto Intent = A.Footsteps->Control(A.RegionId, DeerRow.Id,
+                        A.Ctx->UnitsToCm(H.Body->Pos.X, H.Body->Pos.Y, DeerRow.Int->GroundZ),
+                        FVector(H.Body->Head.X, H.Body->Head.Y, 0.), Block, A.FootstepParent, Input, H.Decision->Request);
+                    if (Intent.Phase != EPhase::None)
+                    {
+                        namespace R = EcoRepertoireV3;
+                        const bool bRetreat = Intent.Phase == EPhase::Retreat;
+                        const bool bSprint = bRetreat && Intent.bFixedRunPace;
+                        const int32 Gait = bRetreat ? (bSprint ? R::kGaitRun : R::kGaitWalk) : R::kGaitStop;
+                        const auto& Config = A.Ctx->Sim.RepCfg;
+                        H.Control->Gait = Gait;
+                        H.Control->EatMult = 0.;
+                        H.Control->bStill = !bRetreat;
+                        H.Control->bCrouch = false;
+                        H.Control->DrainMult = Config.GaitDrain[Gait] * Life.Maintenance()
+                            * (bSprint ? Traits.ActiveCost() : Traits.RestCost());
+                        H.Control->Velocity = {};
+                        H.Control->bHasFace = !bRetreat;
+                        H.Control->Face = {Intent.Direction.X, Intent.Direction.Y};
+                        if (bRetreat)
+                        {
+                            const auto Direction = EcoWorldV3::WildEdgeSteer(H.Body->Pos, H.Control->Face,
+                                A.Ctx->Sim.Config.WorldSize, A.Ctx->Sim.Config.WildFlight.EdgeR);
+                            const double Pace = FMath::Min(R::CmToUnits(Intent.RemainingCm), Config.HerbSpeed
+                                * Config.GaitSpeed[Gait] * Life.SpeedScale(SimTime) * (bSprint ? Traits.DriveScale() : 1.));
+                            H.Control->Velocity = {Direction.X * Pace, Direction.Y * Pace};
+                        }
+                    }
+                }
                 if (Learned)
                 {
                     const bool bApplied = *Learned == EEcoDeerPlayerResponse::None
@@ -1782,6 +1850,8 @@ void UEcoPolicyV3IntegratedStepProcessor::ExecuteSteps(FMassEntityManager& Entit
     for(TActorIterator<AEcoCreatureIntegrationSpawner> It(World);It;++It)
         if(It->bUseV3Policy && It->bEnableEcosystemLife && It->IsRuntimeReady()) { CombatOwner=*It; break; }
     auto* EncounterLearning = World->GetSubsystem<UEcoDeerEncounterLearning>();
+    auto* Footsteps = CombatOwner && CombatOwner->bEnableDeerFootstepHabituation
+        ? World->GetSubsystem<UEcoDeerFootstepHabituation>() : nullptr;
     if (EncounterLearning && EncounterLearning->IsActive())
     {
         TMap<int64, FName> LiveRegions;
@@ -1809,14 +1879,15 @@ void UEcoPolicyV3IntegratedStepProcessor::ExecuteSteps(FMassEntityManager& Entit
             FVector Eye;FRotator EyeRotation;Player->GetActorEyesViewPoint(Eye,EyeRotation);Region.PlayerEyeZ.Add(Eye.Z);
             if(!Region.Sim.Config.bEcosystemLife)Region.Sim.ExternalThreats.push_back(Region.PlayerSamples.back());
         }
-        if(Region.Sim.Config.bEcosystemLife)for(int32 K=RecentNoises.Num()-1;K>=0&&Region.PlayerNoises.Num()<16;--K){
+        if(Region.Sim.Config.bEcosystemLife)for(int32 K=RecentNoises.Num()-1;K>=0&&(Footsteps||Region.PlayerNoises.Num()<16);--K){
             const auto& Noise=RecentNoises[K];const auto* Pawn=Cast<APawn>(Noise.Instigator.Get());
             const auto* Bridge=Pawn?Pawn->FindComponentByClass<UEcoPlayerEcologyComponent>():nullptr;
             if(!EcoNoise::IsPlayerThreat(Noise.Tag)||!Pawn||!Pawn->IsPlayerControlled()||!Bridge||!Bridge->bThreatEnabled)continue;
             const double Age=Now-Noise.EmittedAt;if(Age<0||Age>UEcoNoiseSubsystem::EventLifetime)continue;
             const auto P=Region.CmToUnits(Noise.Position);
             Region.PlayerNoises.Add({uint64(Noise.Id),P.X,P.Y,Noise.Position.Z,FMath::Max(0.,Region.Sim.T*EcoRepertoireV3::kStepSeconds-Age),
-                Noise.MaxRange*Noise.Loudness/EcoRepertoireV3::kUnitCm,Noise.Loudness,EcoNoise::IsPlayerShot(Noise.Tag)});
+                Noise.MaxRange*Noise.Loudness/EcoRepertoireV3::kUnitCm,Noise.Loudness,EcoNoise::IsPlayerShot(Noise.Tag),
+                Noise.FootstepPlayer,Noise.Gait,Age});
         }
     }
     // --- 3. 입양 (조정자가 막 만든 개체). 늑대 먼저 — 새 사슴의 첫 관측이 늑대를 보게 ---
@@ -1926,6 +1997,12 @@ void UEcoPolicyV3IntegratedStepProcessor::ExecuteSteps(FMassEntityManager& Entit
 		Sub->SyncBrain(/*bPollWatch*/ false);
         if (EncounterLearning)
             EncounterLearning->Boundary(CombatOwner, DecisionEpoch, Sub->GetEnvRevision(), Sub->GetActiveBrain().Id);
+        const auto* FootstepClock = Footsteps ? World->GetSubsystem<UEcoWorldClockSubsystem>() : nullptr;
+        const double FootstepSeconds = AuthoritySeconds >= 0. ? AuthoritySeconds
+            : FootstepClock ? FootstepClock->GetServerTime().ServerTimeSeconds : -1.;
+        const bool bFootstepBoundary = Footsteps && Footsteps->BeginBoundary(FootstepSeconds);
+        if (bFootstepBoundary)
+            Footsteps->ConfigurePolicy(CombatOwner->DeerFootstepHeadFile, Sub->GetActiveBrain());
 		// 환경 스냅숏 (10-18 적응 고리, EcoV3Snapshot.cpp): 예정 시각이면 이 스텝 앞 상태를 한 번 쓴다 (읽기만 — 세계를 바꾸지 않는다)
 		Sub->MaybeScheduledSnapshot();
 		// 자동·주기 스냅숏 (10-21): 환경 판이 가라앉은 뒤 판마다 한 번, eco.IntegratedV3.SnapshotEvery 주기 (읽기만)
@@ -1965,6 +2042,8 @@ void UEcoPolicyV3IntegratedStepProcessor::ExecuteSteps(FMassEntityManager& Entit
 			Adapter.Sub = Sub; Adapter.Combat=CombatOwner;
 			Adapter.RegionId = Ctx.RegionId;
 			Adapter.Ctx = &Ctx;
+			Adapter.Footsteps = bFootstepBoundary ? Footsteps : nullptr;
+            Adapter.FootstepParent = Adapter.Footsteps && Adapter.Footsteps->UsesLearnedPolicy() ? &Net : nullptr;
 			Adapter.MoveMetrics = MoveMetrics;
 			Adapter.bStaticMeshContact = Sub->UsesStaticMeshContact(Ctx);
 			if (Adapter.bStaticMeshContact) Sub->BeginStaticMeshFrame();
@@ -2085,6 +2164,16 @@ void UEcoPolicyV3IntegratedStepProcessor::ExecuteSteps(FMassEntityManager& Entit
 			const auto DiscHitsBefore = Ctx.Sim.Stats.ObstacleDeerHit;
 			const EcoWorldV3::FStepReport Report = EcoWorldV3::Step(Ctx.Sim, Views.GetData(), Views.Num(), ThreatPtrs.GetData(),
 																	ThreatPtrs.Num(), Net, &Hooks);
+			if (Adapter.Footsteps)
+                for (int32 Index = 0; Index < Views.Num(); ++Index)
+                {
+                    const auto& Body = *Views[Index].Body;
+                    const auto& Config = Ctx.Sim.RepCfg;
+                    const double MoveCost = FMath::Max(0., EcoRepertoireV3::DrainAmount(
+                        Views[Index].Control->DrainMult - Config.GaitDrain[EcoRepertoireV3::kGaitStop], Config));
+                    Adapter.Footsteps->Moved(Ctx.RegionId, StableViewIds[Index],
+                        Ctx.UnitsToCm(Body.Pos.X, Body.Pos.Y, HerbInts[Index]->GroundZ), Body.LastIntake, MoveCost);
+                }
 			if (MoveMetrics)
 			{
 				MoveMetrics->NativeSeconds += FPlatformTime::Seconds() - NativeStart;
@@ -2323,6 +2412,7 @@ void UEcoPolicyV3IntegratedStepProcessor::ExecuteSteps(FMassEntityManager& Entit
                 }
             }
 		}
+		if (bFootstepBoundary) Footsteps->EndBoundary();
 		Sub->FinishGlobalStep();
 		if (DecisionTree && DecisionTree->HasFatalError())
 		{

@@ -11,6 +11,7 @@
 #include "Player/EcoWeaponFireComponent.h"
 #include "AI/Social/Senses/EcoNoiseSubsystem.h"
 #include "AI/Policy/EcoBehaviorFragments.h"
+#include "AI/Policy/EcoDeerFootstepHabituation.h"
 #include "AI/Policy/EcoPolicyV3IntegratedFragments.h"
 #include "AI/Policy/EcoPolicyV3Fragments.h"
 #include "AI/Policy/EcoPolicyV3IntegratedSubsystem.h"
@@ -511,6 +512,21 @@ void AEcoCreatureIntegrationSpawner::UpdatePresentationAndNoise(float Delta)
                 }
             }
         }
+        FName FootstepReason;
+        if (V.HP > 0.f && bEnableDeerFootstepHabituation && EM.GetFragmentDataPtr<FEcoHerbivoreBodyV3Fragment>(E))
+        {
+            using EcoDeerFootsteps::EPhase;
+            const auto* Footsteps = GetWorld()->GetSubsystem<UEcoDeerFootstepHabituation>();
+            const EPhase Phase = Footsteps ? Footsteps->Applied(EM.GetFragmentDataChecked<FEcoRegionFragment>(E).CurrentRegionId,
+                EM.GetFragmentDataChecked<FEcoIdentityFragment>(E).StableAgentId) : EPhase::None;
+            if (Phase != EPhase::None)
+            {
+                Present.Activity = uint8(Phase == EPhase::Retreat ? EEcoSpeciesActivity::Flee : EEcoSpeciesActivity::Vigilant);
+                Present.Flags &= ~uint8(2);
+                FootstepReason = Phase == EPhase::Retreat ? TEXT("FootstepRetreat")
+                    : Phase == EPhase::Orient ? TEXT("FootstepOrient") : TEXT("FootstepScan");
+            }
+        }
         if (const auto* Threat = EM.GetFragmentDataPtr<FEcoThreatStateFragment>(E))
         {
             const EEcoSpeciesActivity Activities[] = {EEcoSpeciesActivity::Wander, EEcoSpeciesActivity::Stalk,
@@ -550,6 +566,7 @@ void AEcoCreatureIntegrationSpawner::UpdatePresentationAndNoise(float Delta)
             else if(B&&B->Decision.KeepActive==EcoWorldV3::kKeepShelter)Reason=TEXT("NativeRefugeSafety");
             else if(J&&J->bActive)Reason=J->Reason;
             else if(J&&J->bStranded)Reason=TEXT("JourneyAbandonedOutsideRegion");
+            else if(!FootstepReason.IsNone())Reason=FootstepReason;
             else if(bEnableEcosystemLife&&Present.Activity==uint8(EEcoSpeciesActivity::Curious))Reason=TEXT("ObservedHarmlessCuriosity");
             else if(bEnableEcosystemLife&&Present.Activity==uint8(EEcoSpeciesActivity::Vigilant))Reason=TEXT("RecentEncounterVigilance");
             else if(bEnableEcosystemLife&&Present.Activity==uint8(EEcoSpeciesActivity::Flee))Reason=TEXT("RecentEncounterRetreat");

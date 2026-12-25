@@ -141,6 +141,9 @@ public:
 	UPROPERTY(EditAnywhere, Category="Creature|Vegetation") bool bEnableFoodGrass = false;
     /** Owned scene opt-in: deterministic diversity, observed encounters and conditional offspring. */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Creature|Life") bool bEnableEcosystemLife = false;
+    UPROPERTY(EditAnywhere, Category="Creature|Deer Player Experience") bool bEnableDeerFootstepHabituation = false;
+    /** Filename under EcoBrains. An empty filename uses the original habituation mode. */
+    UPROPERTY(EditAnywhere, Category="Creature|Deer Player Experience") FString DeerFootstepHeadFile;
     UPROPERTY(EditAnywhere, Category="Creature|Life") bool bEnableAdaptiveRoutines = false;
     UPROPERTY(EditAnywhere, Category="Creature|Life") bool bEnableHeritableFlightSpeed = false;
     bool UsesHeritableFlightSpeed() const { return bEnableEcosystemLife && bEnableHeritableFlightSpeed; }

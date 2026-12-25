@@ -3,6 +3,7 @@
 #include "AdaptiveEcosystem.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include <cmath>
 
 bool EcoClock::EvaluateFixedCycle(double Time, double DaySeconds, double NightSeconds, FEcoDayCycleState& Out)
 {
@@ -94,6 +95,34 @@ bool UEcoWorldClockSubsystem::GetSnapshotAt(double TimeSeconds, FEcoServerTimeSn
 	Out.ServerTimeSeconds = TimeSeconds;
 	Out.DayCycle = Phase;
 	return true;
+}
+
+bool UEcoWorldClockSubsystem::GetEcologyDaysAt(double TimeSeconds, int32& OutEpoch, double& OutDays) const
+{
+	FEcoServerTimeSnapshot Sample;
+	if (!bRunning || !GetSnapshotAt(TimeSeconds, Sample)) return false;
+	const FEcoDayCycleState& Phase = Sample.DayCycle;
+	double Start = Phase.PhaseStartSeconds;
+	double End = Phase.PhaseEndSeconds;
+	if (DayCycleProvider)
+	{
+		const bool bDay = Phase.Phase == EEcoDayPhase::Day;
+		const double AdjacentTime = bDay ? End : std::nextafter(Start, 0.0);
+		FEcoServerTimeSnapshot Adjacent;
+		if (!GetSnapshotAt(AdjacentTime, Adjacent) || Adjacent.DayCycle.CycleId != Phase.CycleId
+			|| Adjacent.DayCycle.Phase == Phase.Phase) return false;
+		if (bDay) End = Adjacent.DayCycle.PhaseEndSeconds;
+		else Start = Adjacent.DayCycle.PhaseStartSeconds;
+	}
+	else
+	{
+		Start = static_cast<double>(Phase.CycleId) * (DayDuration + NightDuration);
+		End = Start + DayDuration + NightDuration;
+	}
+	if (!(End > Start) || TimeSeconds < Start || TimeSeconds >= End) return false;
+	OutEpoch = Sample.WorldEpoch;
+	OutDays = static_cast<double>(Phase.CycleId) + (TimeSeconds - Start) / (End - Start);
+	return FMath::IsFinite(OutDays);
 }
 
 bool UEcoWorldClockSubsystem::AdvanceClock(double DeltaSeconds)

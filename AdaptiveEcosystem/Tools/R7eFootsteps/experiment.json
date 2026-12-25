@@ -1,0 +1,33 @@
+{
+  "world_version": 3,
+  "worlds": 8,
+  "seeds": [6120301, 6120302, 6120303],
+  "validation_seed": 6120510,
+  "evaluation_seed": 6120520,
+  "calibration_seed": 6120530,
+  "gamma": 0.993,
+  "gae_lambda": 0.98,
+  "learning_rate": 0.0015,
+  "clip": 0.2,
+  "entropy": 0.009,
+  "rollout_decisions": 1024,
+  "minibatch": 256,
+  "epochs": 5,
+  "decisions_per_seed": 100000,
+  "validate_every": 8192,
+  "validation_pairs": 72,
+  "evaluation_pairs": 384,
+  "reward": {
+    "food": 2.0,
+    "move": 0.4,
+    "hp_fraction": 4.5,
+    "death": 2.5
+  },
+  "gate": {
+    "safe_retreat_drop_cm": 50.0,
+    "safe_food_recovery": 0.003,
+    "attack_hp_reduction": 2.0,
+    "safe_food_gain_over_long": 0.003,
+    "swapped_action_rate": 0.025
+  }
+}

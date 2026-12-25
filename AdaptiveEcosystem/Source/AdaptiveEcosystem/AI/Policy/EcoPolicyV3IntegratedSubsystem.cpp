@@ -1782,7 +1782,7 @@ bool UEcoPolicyV3IntegratedSubsystem::PlanStage(FName RegionId, int32 GroupIndex
 												const FVector& RegionCenterCm, const FEcoV3IntegratedSettings& S, int32 NumDeer,
 												int32 NumWolves, bool bRequireGround, TFunctionRef<bool(const FVector&)> Contains,
 												TFunctionRef<bool(const FVector&, FVector&)> Project, FEcoV3StagePlan& Out,
-												const TArray<FVector>* LevelTrunksCm)
+												const TArray<FVector>* LevelTrunksCm, TConstArrayView<FVector> AuthoredDeerPoints)
 {
 	Out = FEcoV3StagePlan();
 	Out.RegionId = RegionId;
@@ -1891,6 +1891,17 @@ bool UEcoPolicyV3IntegratedSubsystem::PlanStage(FName RegionId, int32 GroupIndex
 		return true;
 	};
 	const double DeerWolfGap = S.WolfMinStartDistCm + 100.0;
+	if (!AuthoredDeerPoints.IsEmpty())
+	{
+		if (AuthoredDeerPoints.Num() != NumDeer) return false;
+		for (const FVector& Hint : AuthoredDeerPoints)
+		{
+			FVector Ground;
+			if (Hint.ContainsNaN() || !TryPoint(Hint, Ground) || !FarFromWolves(Ground, DeerWolfGap)
+				|| !FarFromDeer(Ground, Spacing2)) return false;
+			Out.DeerPoints.Add(Ground);
+		}
+	}
 	const int32 MaxDeerTries = FMath::Max(64, NumDeer * 60);
 	for (int32 Try = 0; Try < MaxDeerTries && Out.DeerPoints.Num() < NumDeer; ++Try)
 	{
@@ -2958,7 +2969,15 @@ bool UEcoPolicyV3IntegratedSubsystem::ApplyToSpawner(AEcoCreatureIntegrationSpaw
 		else
 		{
 			// 스트리밍 없음: 조정자가 같은 UWorld::BeginPlay 안에서 바로 시작하므로 지금 지형이 조정자가 볼 지형이다
-			PlanStage(G.RegionId, g, Desired, Region->GetActorLocation(), Settings, RegionDeer, RegionWolves, true, Contains, Project, Plan, &LevelTrunks);
+			const TConstArrayView<FVector> FootstepStarts = S.bEnableDeerFootstepHabituation && G.bUseAuthoredV3Population
+				? TConstArrayView<FVector>(G.HerbivoreSpawnPoints) : TConstArrayView<FVector>();
+			const bool bPlanned = PlanStage(G.RegionId, g, Desired, Region->GetActorLocation(), Settings, RegionDeer, RegionWolves,
+				true, Contains, Project, Plan, &LevelTrunks, FootstepStarts);
+			if (!FootstepStarts.IsEmpty() && !bPlanned)
+			{
+				UE_LOG(LogEcoPolicyV3I, Error, TEXT("[DeerFootsteps] Invalid authored deer starts in %s"), *G.RegionId.ToString());
+				return false;
+			}
 			if (!AcceptGroundedPlan(Plan, bPartial) || (G.bUseAuthoredV3Population && bPartial))
 			{
 				UE_LOG(LogEcoPolicyV3I, Error, TEXT("[EcoV3I] 지역 %s 무대에서 지면 검사를 통과한 시작 자리가 모자란다 (사슴 %d/%d, 늑대 %d/%d)"),

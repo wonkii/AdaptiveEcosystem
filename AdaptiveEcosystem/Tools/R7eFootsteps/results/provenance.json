@@ -1,0 +1,14 @@
+{
+  "json_sha256": {
+    "AdaptiveEcosystem\\EcoBrains\\v3_r7_g995_s1_20m.json": "5e94d923667667dc3d6e92da9b2b7fbe87ab9f05c80b0c2de0919ca940350ce3",
+    "herbivore_rl\\results\\v3\\r7e\\brains\\v3_r7_g995_s1_20m.json": "5e94d923667667dc3d6e92da9b2b7fbe87ab9f05c80b0c2de0919ca940350ce3"
+  },
+  "weights_sha256": "40d8710d5cb5ed80081b2c6651458cfb545e42418e4193ffbd31ca70c92999c9",
+  "golden_cases": 26,
+  "golden_logit_error": 2.86102294921875e-06,
+  "python": "3.10.11",
+  "torch": "2.2.2+cu121",
+  "numpy": "1.23.5",
+  "native_adapter_sha256": "c0762cd4d22d66cfa9a26ce0f3e9cc72902db17b4033702790bf9ab48e512ac8",
+  "source_sha256": "5c6637c343df0e6124614664bafe7256470747d8276a4d3346650b24183c4036"
+}

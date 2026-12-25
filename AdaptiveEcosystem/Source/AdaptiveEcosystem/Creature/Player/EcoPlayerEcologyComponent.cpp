@@ -163,10 +163,12 @@ void UEcoPlayerEcologyComponent::TickComponent(float Dt,ELevelTick Type,FActorCo
                     if (AudioSet->ResolveContact(*GetWorld(), Pos, Region, Pawn, Contact))
                     {
                         const auto Levels = AudioSet->Evaluate(*Profile, Contact.Surface, Speed, 1.f, Gain);
-                        Noise->ReportNoise(Contact.Position, Levels.Loudness, Levels.NoiseRange, Profile->Threat, Pawn, TEXT("Player.Footstep"));
+                    Noise->ReportPlayerFootstep(Contact.Position, Levels.Loudness, Levels.NoiseRange, Profile->Threat, *Pawn,
+                        Gait == EEcoPlayerGait::Walk ? EcoNoise::EGait::Walk : Gait == EEcoPlayerGait::Run ? EcoNoise::EGait::Run : EcoNoise::EGait::Sneak);
                     }
                 }
-                else Noise->ReportNoise(Pos,Gait==EEcoPlayerGait::Sneak?.12f:Gait==EEcoPlayerGait::Run?1.f:.4f,2000.f,1.f,Pawn,TEXT("Player.Footstep"));
+            else Noise->ReportPlayerFootstep(Pos,Gait==EEcoPlayerGait::Sneak?.12f:Gait==EEcoPlayerGait::Run?1.f:.4f,2000.f,1.f,*Pawn,
+                Gait == EEcoPlayerGait::Walk ? EcoNoise::EGait::Walk : Gait == EEcoPlayerGait::Run ? EcoNoise::EGait::Run : EcoNoise::EGait::Sneak);
             }
     }
     if(LocalAudio) {

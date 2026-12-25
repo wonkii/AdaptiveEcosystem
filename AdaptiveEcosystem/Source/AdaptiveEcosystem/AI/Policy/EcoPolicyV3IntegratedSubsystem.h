@@ -213,6 +213,7 @@
 #include "EcoWorldV3.h"
 #include "TreeLayoutV3.h"
 #include "Core/EcoFoodPatchLayout.h"
+#include "AI/Social/Senses/EcoNoiseSubsystem.h"
 
 #include "EcoPolicyV3IntegratedSubsystem.generated.h"
 
@@ -822,7 +823,15 @@ private:
 };
 
 /** One-frame authority sound snapshot, with native evidence time. Not persistent. */
-struct FEcoLifeNoiseSample { uint64 Id=0;double X=0,Y=0,Z=0,Time=0,Range=0,Confidence=0;bool bShot=false; };
+struct FEcoLifeNoiseSample
+{
+    uint64 Id=0;
+    double X=0,Y=0,Z=0,Time=0,Range=0,Confidence=0;
+    bool bShot=false;
+    TWeakObjectPtr<APlayerController> FootstepPlayer;
+    EcoNoise::EGait Gait = EcoNoise::EGait::Unknown;
+    double ServerCueAge = 0.;
+};
 /** 한 지역의 v3 세계 (무대 하나 = 학습 세계 하나). */
 struct ADAPTIVEECOSYSTEM_API FEcoV3RegionContext
 {
@@ -1135,7 +1144,8 @@ public:
 	static bool PlanStage(FName RegionId, int32 GroupIndex, const FVector& DesiredCenterCm, const FVector& RegionCenterCm,
 						  const FEcoV3IntegratedSettings& S, int32 NumDeer, int32 NumWolves, bool bRequireGround,
 						  TFunctionRef<bool(const FVector&)> Contains, TFunctionRef<bool(const FVector&, FVector&)> Project,
-						  FEcoV3StagePlan& Out, const TArray<FVector>* LevelTrunksCm = nullptr);
+						  FEcoV3StagePlan& Out, const TArray<FVector>* LevelTrunksCm = nullptr,
+						  TConstArrayView<FVector> AuthoredDeerPoints = {});
 	/**
 	 * 무대 중심 (PlanStage 와 같은 규칙): 바라는 중심에서 네 모서리가 지역 상자 안이면 그대로, 아니면 지역 중심 쪽으로 1/20 씩 옮겨 처음 드는 곳.
 	 * 끝내 안 들면 바라는 중심 그대로 (bOutInside 거짓). 레벨 나무 놓기 명령(EcoV3PlaceTreesCommandlet)도 이 함수로 무대 자리를 찾는다.

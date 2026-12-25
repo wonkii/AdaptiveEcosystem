@@ -1,6 +1,8 @@
 #include "AI/Social/Senses/EcoNoiseSubsystem.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 #include "DrawDebugHelpers.h"
 #include "HAL/IConsoleManager.h"
 
@@ -69,12 +71,27 @@ int64 UEcoNoiseSubsystem::Accept(FEcoNoiseEvent Event, bool bProfiledCreature)
     if (bProfiledCreature) ProfiledFootsteps.Add(Event.SourceAgentId, Event);
     else Events.Add(Event);
     if(CVarEcoNoiseLog.GetValueOnGameThread()&&(EcoNoise::IsPlayerThreat(Tag)||Tag==TEXT("Herd.Alarm")))
-        UE_LOG(LogTemp,Log,TEXT("[Eco GameplayNoise] Tag=%s Mode=%d Loudness=%.2f Range=%.0f Position=%s"),
-            *Tag.ToString(),int32(World->GetNetMode()),Loudness,MaxRange,*Position.ToCompactString());
+        UE_LOG(LogTemp,Log,TEXT("[Eco GameplayNoise] Tag=%s Mode=%d Loudness=%.2f Range=%.0f Position=%s Event=%lld Gait=%d"),
+            *Tag.ToString(),int32(World->GetNetMode()),Loudness,MaxRange,*Position.ToCompactString(),Event.Id,int32(Event.Gait));
 
 	if (CVarEcoDrawNoise.GetValueOnGameThread() && World->GetNetMode() != NM_DedicatedServer)
 		DrawDebugSphere(World, Position + FVector(0, 0, 20), MaxRange, 20, FColor::Orange, false, 0.2f, 0, 1.f);
 	return Event.Id;
+}
+
+int64 UEcoNoiseSubsystem::ReportPlayerFootstep(FVector Position, float Loudness, float MaxRange,
+	float ThreatStrength, APawn& Pawn, EcoNoise::EGait Gait)
+{
+	FEcoNoiseEvent Event;
+	Event.Position = Position;
+	Event.Loudness = Loudness;
+	Event.MaxRange = MaxRange;
+	Event.ThreatStrength = ThreatStrength;
+	Event.Tag = TEXT("Player.Footstep");
+	Event.Instigator = &Pawn;
+	Event.FootstepPlayer = Cast<APlayerController>(Pawn.GetController());
+	Event.Gait = Gait;
+	return Accept(Event, false);
 }
 
 int64 UEcoNoiseSubsystem::ReportCreatureFootstep(FVector Position, float Loudness, float MaxRange,

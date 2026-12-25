@@ -148,10 +148,9 @@ namespace EcoPolicyV3
 	 * 관측 Net.ObsDim 칸 -> 원 로짓 5 (막기 전). 마스크는 입력이 아니다 — 파이썬 망도 마스크 칸을 보지 않는다.
 	 * 누적은 float, 편향부터 더하고 입력 번호 순서다. torch float32 와의 차는 골든에서 1e-6 수준이다.
 	 */
-	inline void ComputeLogits(const FPolicyNetV3& Net, const float* Obs, float OutLogits[kNumBehaviors])
+	inline void ComputeHidden(const FPolicyNetV3& Net, const float* Obs, float H2[kHiddenDim])
 	{
 		float H1[kHiddenDim];
-		float H2[kHiddenDim];
 
 		for (int j = 0; j < kHiddenDim; ++j)
 		{
@@ -172,7 +171,12 @@ namespace EcoPolicyV3
 			}
 			H2[j] = std::tanh(S);
 		}
+	}
 
+	inline void ComputeLogits(const FPolicyNetV3& Net, const float* Obs, float OutLogits[kNumBehaviors])
+	{
+		float H2[kHiddenDim];
+		ComputeHidden(Net, Obs, H2);
 		for (int j = 0; j < kNumBehaviors; ++j)
 		{
 			float S = Net.B2[j];

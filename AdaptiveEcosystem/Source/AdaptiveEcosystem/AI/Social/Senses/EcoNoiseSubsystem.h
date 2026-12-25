@@ -4,8 +4,11 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "EcoNoiseSubsystem.generated.h"
 
+class APlayerController;
+
 namespace EcoNoise
 {
+    enum class EGait : uint8 { Unknown, Walk, Run, Sneak };
     inline bool IsPlayerShot(FName Tag) { static const FName Shot(TEXT("Player.Shot")); return Tag == Shot; }
     inline bool IsPlayerThreat(FName Tag)
     {
@@ -28,6 +31,8 @@ struct FEcoNoiseEvent
 	float ThreatStrength = 0;
 	FName Tag;
 	TWeakObjectPtr<AActor> Instigator;
+	TWeakObjectPtr<APlayerController> FootstepPlayer;
+	EcoNoise::EGait Gait = EcoNoise::EGait::Unknown;
 };
 
 UCLASS()
@@ -41,6 +46,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Ecology|Senses")
 	int64 ReportNoise(FVector Position, float Loudness, float MaxRange, float ThreatStrength,
 		AActor* Instigator, FName Tag);
+	int64 ReportPlayerFootstep(FVector Position, float Loudness, float MaxRange, float ThreatStrength,
+		APawn& Pawn, EcoNoise::EGait Gait);
 	void GatherRecent(TArray<FEcoNoiseEvent>& Out);
 	/** Logical Mass source: no representation Actor is required, including on dedicated servers. */
 	int64 ReportCreatureFootstep(FVector Position, float Loudness, float MaxRange, float ThreatStrength,

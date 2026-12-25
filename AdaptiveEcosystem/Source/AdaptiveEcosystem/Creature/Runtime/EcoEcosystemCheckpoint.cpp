@@ -5,6 +5,7 @@
 #include "Creature/Representation/EcoCreatureRepresentationActor.h"
 #include "AI/Policy/EcoPolicyV3IntegratedSubsystem.h"
 #include "AI/Policy/EcoDeerEncounterLearning.h"
+#include "AI/Policy/EcoDeerFootstepHabituation.h"
 #include "AI/Policy/EcoPolicyV3IntegratedFragments.h"
 #include "AI/Policy/EcoPolicyV3Fragments.h"
 #include "AI/Social/Herd/EcoHerdSubsystem.h"
@@ -724,6 +725,7 @@ struct FEcoEcosystemCheckpoint
         {FMemoryReader MR(LedgerBytes);FObjectAndNameAsStringProxyArchive Ar(MR,false);Ledger(Ar,*E);}
         E->ResourceEpoch=NewEpoch;E->PendingSpawns.Reset();E->ResourceLedger.Reset();E->bResourceStepOpen=false;E->bFeedingResolved=false;
         Clock->Current=Time;Clock->Current.WorldEpoch=NewEpoch;Clock->bRunning=true;
+        if (auto* Footsteps = S.GetWorld()->GetSubsystem<UEcoDeerFootstepHabituation>()) Footsteps->ResetSession();
         N->GlobalT=GlobalT;N->Clock=NativeClock;N->ClockPhase=Phase;
         N->PendingStaticTangents.Reset();N->ReservedStaticTangents.Reset();
         for(auto& R:Regions){auto* C=N->FindContext(R.Id);C->Sim=MoveTemp(R.Sim);C->ResourceReceiptSequence=R.Sequence;C->StartFood=R.StartFood;C->MovementTraces=MoveTemp(R.Traces);

@@ -1,0 +1,671 @@
+{
+  "means": {
+    "r7e": {
+      "first_walk": {
+        "food": 1.109576087334485,
+        "retreat": 0.0,
+        "damage": 0.0,
+        "death": 0.0,
+        "hit": 0.0,
+        "actions": [
+          384,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "sixth_walk": {
+        "food": 1.109576087334485,
+        "retreat": 0.0,
+        "damage": 0.0,
+        "death": 0.0,
+        "hit": 0.0,
+        "actions": [
+          384,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "walk_attack": {
+        "food": 1.050797612287192,
+        "retreat": 0.0,
+        "damage": 30.0,
+        "death": 0.0,
+        "hit": 1.0,
+        "actions": [
+          384,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "run_attack": {
+        "food": 1.0011854089325432,
+        "retreat": 0.0,
+        "damage": 30.0,
+        "death": 0.0,
+        "hit": 1.0,
+        "actions": [
+          384,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "run_safe": {
+        "food": 1.0955620484281505,
+        "retreat": 0.0,
+        "damage": 0.0,
+        "death": 0.0,
+        "hit": 0.0,
+        "actions": [
+          384,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "rule": {
+      "first_walk": {
+        "food": 0.9466485691279255,
+        "retreat": 410.0,
+        "damage": 0.0,
+        "death": 0.0,
+        "hit": 0.0,
+        "actions": [
+          0,
+          0,
+          0,
+          0,
+          384
+        ]
+      },
+      "sixth_walk": {
+        "food": 0.9566736115858107,
+        "retreat": 0.0,
+        "damage": 0.0,
+        "death": 0.0,
+        "hit": 0.0,
+        "actions": [
+          0,
+          0,
+          0,
+          0,
+          384
+        ]
+      },
+      "walk_attack": {
+        "food": 0.783486766818802,
+        "retreat": 410.0,
+        "damage": 0.0,
+        "death": 0.0,
+        "hit": 0.0,
+        "actions": [
+          0,
+          0,
+          0,
+          0,
+          384
+        ]
+      },
+      "run_attack": {
+        "food": 0.808346591480419,
+        "retreat": 515.0520833333334,
+        "damage": 1.09375,
+        "death": 0.0,
+        "hit": 0.036458333333333336,
+        "actions": [
+          0,
+          0,
+          0,
+          0,
+          384
+        ]
+      },
+      "run_safe": {
+        "food": 0.9613061948387761,
+        "retreat": 530.0,
+        "damage": 0.0,
+        "death": 0.0,
+        "hit": 0.0,
+        "actions": [
+          0,
+          0,
+          0,
+          0,
+          384
+        ]
+      }
+    },
+    "long": {
+      "first_walk": {
+        "food": 0.9466485691279255,
+        "retreat": 410.0,
+        "damage": 0.0,
+        "death": 0.0,
+        "hit": 0.0,
+        "actions": [
+          0,
+          0,
+          0,
+          384,
+          0
+        ]
+      },
+      "sixth_walk": {
+        "food": 0.9466485691279255,
+        "retreat": 410.0,
+        "damage": 0.0,
+        "death": 0.0,
+        "hit": 0.0,
+        "actions": [
+          0,
+          0,
+          0,
+          384,
+          0
+        ]
+      },
+      "walk_attack": {
+        "food": 0.783486766818802,
+        "retreat": 410.0,
+        "damage": 0.0,
+        "death": 0.0,
+        "hit": 0.0,
+        "actions": [
+          0,
+          0,
+          0,
+          384,
+          0
+        ]
+      },
+      "run_attack": {
+        "food": 0.8243402750854084,
+        "retreat": 233.890625,
+        "damage": 17.578125,
+        "death": 0.0,
+        "hit": 0.5859375,
+        "actions": [
+          0,
+          0,
+          0,
+          384,
+          0
+        ]
+      },
+      "run_safe": {
+        "food": 0.9421631943345913,
+        "retreat": 410.0,
+        "damage": 0.0,
+        "death": 0.0,
+        "hit": 0.0,
+        "actions": [
+          0,
+          0,
+          0,
+          384,
+          0
+        ]
+      }
+    },
+    "initial": {
+      "first_walk": {
+        "food": 1.109576087334485,
+        "retreat": 0.0,
+        "damage": 0.0,
+        "death": 0.0,
+        "hit": 0.0,
+        "actions": [
+          384,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "sixth_walk": {
+        "food": 1.109576087334485,
+        "retreat": 0.0,
+        "damage": 0.0,
+        "death": 0.0,
+        "hit": 0.0,
+        "actions": [
+          384,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "walk_attack": {
+        "food": 1.050797612287192,
+        "retreat": 0.0,
+        "damage": 30.0,
+        "death": 0.0,
+        "hit": 1.0,
+        "actions": [
+          384,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "run_attack": {
+        "food": 1.0011854089325432,
+        "retreat": 0.0,
+        "damage": 30.0,
+        "death": 0.0,
+        "hit": 1.0,
+        "actions": [
+          384,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "run_safe": {
+        "food": 1.0955620484281505,
+        "retreat": 0.0,
+        "damage": 0.0,
+        "death": 0.0,
+        "hit": 0.0,
+        "actions": [
+          384,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "trained": {
+      "first_walk": {
+        "food": 0.9454095710869289,
+        "retreat": 196.00000000000014,
+        "damage": 0.0,
+        "death": 0.0,
+        "hit": 0.0,
+        "actions": [
+          0,
+          0,
+          384,
+          0,
+          0
+        ]
+      },
+      "sixth_walk": {
+        "food": 1.109576087334485,
+        "retreat": 0.0,
+        "damage": 0.0,
+        "death": 0.0,
+        "hit": 0.0,
+        "actions": [
+          384,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "walk_attack": {
+        "food": 0.8763656257181348,
+        "retreat": 196.18750000000014,
+        "damage": 0.0,
+        "death": 0.0,
+        "hit": 0.0,
+        "actions": [
+          0,
+          0,
+          384,
+          0,
+          0
+        ]
+      },
+      "run_attack": {
+        "food": 0.8953590044024603,
+        "retreat": 145.31250000000009,
+        "damage": 17.578125,
+        "death": 0.0,
+        "hit": 0.5859375,
+        "actions": [
+          0,
+          0,
+          384,
+          0,
+          0
+        ]
+      },
+      "run_safe": {
+        "food": 0.9526880195300595,
+        "retreat": 196.12500000000014,
+        "damage": 0.0,
+        "death": 0.0,
+        "hit": 0.0,
+        "actions": [
+          0,
+          0,
+          384,
+          0,
+          0
+        ]
+      }
+    },
+    "swapped": {
+      "first_walk": {
+        "food": 0.9454095710869289,
+        "retreat": 196.00000000000014,
+        "damage": 0.0,
+        "death": 0.0,
+        "hit": 0.0,
+        "actions": [
+          0,
+          0,
+          384,
+          0,
+          0
+        ]
+      },
+      "sixth_walk": {
+        "food": 1.0651972624230586,
+        "retreat": 57.666666666666714,
+        "damage": 0.0,
+        "death": 0.0,
+        "hit": 0.0,
+        "actions": [
+          271,
+          0,
+          113,
+          0,
+          0
+        ]
+      },
+      "walk_attack": {
+        "food": 0.8763656257181348,
+        "retreat": 196.18750000000014,
+        "damage": 0.0,
+        "death": 0.0,
+        "hit": 0.0,
+        "actions": [
+          0,
+          0,
+          384,
+          0,
+          0
+        ]
+      },
+      "run_attack": {
+        "food": 1.0011854089325432,
+        "retreat": 0.0,
+        "damage": 30.0,
+        "death": 0.0,
+        "hit": 1.0,
+        "actions": [
+          384,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "run_safe": {
+        "food": 1.0955620484281505,
+        "retreat": 0.0,
+        "damage": 0.0,
+        "death": 0.0,
+        "hit": 0.0,
+        "actions": [
+          384,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "removed": {
+      "first_walk": {
+        "food": 0.9454095710869289,
+        "retreat": 196.00000000000014,
+        "damage": 0.0,
+        "death": 0.0,
+        "hit": 0.0,
+        "actions": [
+          0,
+          0,
+          384,
+          0,
+          0
+        ]
+      },
+      "sixth_walk": {
+        "food": 1.109576087334485,
+        "retreat": 0.0,
+        "damage": 0.0,
+        "death": 0.0,
+        "hit": 0.0,
+        "actions": [
+          384,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "walk_attack": {
+        "food": 0.8763656257181348,
+        "retreat": 196.18750000000014,
+        "damage": 0.0,
+        "death": 0.0,
+        "hit": 0.0,
+        "actions": [
+          0,
+          0,
+          384,
+          0,
+          0
+        ]
+      },
+      "run_attack": {
+        "food": 1.0011854089325432,
+        "retreat": 0.0,
+        "damage": 30.0,
+        "death": 0.0,
+        "hit": 1.0,
+        "actions": [
+          384,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "run_safe": {
+        "food": 1.0955620484281505,
+        "retreat": 0.0,
+        "damage": 0.0,
+        "death": 0.0,
+        "hit": 0.0,
+        "actions": [
+          384,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  },
+  "effects": {
+    "safe_retreat_drop_cm": {
+      "mean": 196.00000000000014,
+      "ci95": [
+        195.60416666666683,
+        196.39583333333348
+      ],
+      "pairs": 384
+    },
+    "safe_food_recovery": {
+      "mean": 0.16416651624755646,
+      "ci95": [
+        0.15058695830128752,
+        0.17772543371671592
+      ],
+      "pairs": 384
+    },
+    "attack_hp_reduction": {
+      "mean": 21.2109375,
+      "ci95": [
+        20.5078125,
+        21.953125
+      ],
+      "pairs": 384
+    },
+    "safe_food_gain_over_long": {
+      "mean": 0.16292751820655982,
+      "ci95": [
+        0.14921172289917442,
+        0.1766065170775788
+      ],
+      "pairs": 384
+    },
+    "swapped_action_rate": {
+      "mean": 0.45885416666666673,
+      "ci95": [
+        0.45,
+        0.4682291666666667
+      ],
+      "pairs": 384
+    },
+    "removed_action_rate": {
+      "mean": 0.39999999999999997,
+      "ci95": [
+        0.39999999999999997,
+        0.39999999999999997
+      ],
+      "pairs": 384
+    },
+    "hp_gain_over_rule": {
+      "mean": -8.2421875,
+      "ci95": [
+        -8.984375,
+        -7.4609375
+      ],
+      "pairs": 384
+    },
+    "safe_food_gain_over_rule": {
+      "mean": 0.15290247574867466,
+      "ci95": [
+        0.13990418120832096,
+        0.1659012448042184
+      ],
+      "pairs": 384
+    }
+  },
+  "gate": {
+    "safe_retreat_drop_cm": true,
+    "safe_food_recovery": true,
+    "attack_hp_reduction": true,
+    "safe_food_gain_over_long": true,
+    "swapped_action_rate": true
+  },
+  "passed": true,
+  "parent": {
+    "json_sha256": {
+      "AdaptiveEcosystem\\EcoBrains\\v3_r7_g995_s1_20m.json": "5e94d923667667dc3d6e92da9b2b7fbe87ab9f05c80b0c2de0919ca940350ce3",
+      "herbivore_rl\\results\\v3\\r7e\\brains\\v3_r7_g995_s1_20m.json": "5e94d923667667dc3d6e92da9b2b7fbe87ab9f05c80b0c2de0919ca940350ce3"
+    },
+    "weights_sha256": "40d8710d5cb5ed80081b2c6651458cfb545e42418e4193ffbd31ca70c92999c9",
+    "golden_cases": 26,
+    "golden_logit_error": 2.86102294921875e-06,
+    "python": "3.10.11",
+    "torch": "2.2.2+cu121",
+    "numpy": "1.23.5",
+    "native_adapter_sha256": "c0762cd4d22d66cfa9a26ce0f3e9cc72902db17b4033702790bf9ab48e512ac8",
+    "source_sha256": "5c6637c343df0e6124614664bafe7256470747d8276a4d3346650b24183c4036"
+  },
+  "native_golden_error": 7.152557373046875e-07,
+  "export_sha256": "3cd8aebf42c492875f30c9b51537c1ab8bbc3839fbe00eed67c2458d34061512",
+  "selected_seed": 6120301,
+  "selected_decisions": 32875,
+  "seeds": [
+    {
+      "seed": 6120301,
+      "decisions": 32875,
+      "score": 9.211694710877554,
+      "selection_sha256": "7c46cc7ed7a7031e9d834f0bf4c6f576dd2281e5663b63737e602994bea80c7e",
+      "actor_sha256": "be3a57473393a020dbb92ca23a5c48b0357a262313adb2b137554ffc953c53d5",
+      "initial_sha256": "c827507b909ec753f14938f5ff5fcecef56df53477d9505f0a96f64925c28081",
+      "action_counts_walk_run": [
+        [
+          9373,
+          761,
+          11511,
+          1024
+        ],
+        [
+          2970,
+          324,
+          6443,
+          469
+        ]
+      ],
+      "trained_decisions": 100711
+    },
+    {
+      "seed": 6120302,
+      "decisions": 16456,
+      "score": 9.211694710877554,
+      "selection_sha256": "23ca4ade834669743dfe70b61ec332ddd94e74d5b64256b006d54888d96d5b8a",
+      "actor_sha256": "392c6ba4805e38143ef8ea99bcb6e3aca198e9daa6d7b05679d3b8cf8e484822",
+      "initial_sha256": "0782c43d49ff6673cdfd2eeca8a430899bf39d5e2432f8e2b9edce355430a625",
+      "action_counts_walk_run": [
+        [
+          4321,
+          694,
+          5215,
+          1018
+        ],
+        [
+          1733,
+          313,
+          2704,
+          458
+        ]
+      ],
+      "trained_decisions": 100777
+    },
+    {
+      "seed": 6120303,
+      "decisions": 49338,
+      "score": 9.211694710877554,
+      "selection_sha256": "1a9209ca073ece458188ec7bef02211c1883a31725217161083af772537d6daa",
+      "actor_sha256": "ad438f355e938f18bc4735a384b7321133166f8c55f826bf8b4283e86d6b65f3",
+      "initial_sha256": "1051d9bb2aa6184a67de67d073d23d416257c10c80a50380a3dcdf9c27a6593a",
+      "action_counts_walk_run": [
+        [
+          16823,
+          669,
+          15185,
+          1227
+        ],
+        [
+          4972,
+          308,
+          9575,
+          579
+        ]
+      ],
+      "trained_decisions": 100715
+    }
+  ]
+}

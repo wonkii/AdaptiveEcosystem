@@ -1,6 +1,14 @@
 // R10 데모 — 켜기·땅 훑기·풀기·그리기·카메라·녹화 (머리말 EcoR10DemoSubsystem.h).
 
 #include "AI/Policy/R10/EcoR10DemoSubsystem.h"
+#include "AI/Policy/R10/EcoR10HearingHead.h"
+#include "AI/Policy/R10/EcoR10FootstepMemory.h"
+#include "AI/Social/Senses/EcoNoiseSubsystem.h"
+#include "Creature/Audio/EcoFootstepAudioSet.h"
+#include "World/EcologyRegion.h"
+#include "World/EcologyWorldSubsystem.h"
+#include "Async/ParallelFor.h"
+#include "Async/TaskGraphInterfaces.h"
 
 #include "AI/Policy/R10/EcoR10Core.h"
 #include "AI/Policy/R10/EcoR10DemoMap.h"
@@ -51,6 +59,29 @@ DEFINE_LOG_CATEGORY_STATIC(LogEcoR10Demo, Log, All);
 // -----------------------------------------------------------------------------
 namespace EcoR10DemoImpl
 {
+    static TAutoConsoleVariable<int32> CVarFootstepMemory(TEXT("eco.R10Demo.FootstepMemory"), 0,
+        TEXT("1: collect regional player footstep exposure; 2: log receipts; 3: apply compatible species heads."));
+    static TAutoConsoleVariable<int32> CVarParallel(TEXT("eco.R10Demo.Parallel"), -1,
+        TEXT("-1: automatic at 128+ slots; 0: serial; 1: observation; 2: inference; 3: both."));
+
+    static void RunSlotRanges(const TCHAR* Name, int32 Slots, bool bParallel,
+                              TFunctionRef<void(int32, int32)> Run)
+    {
+        if (!Slots) return;
+        const int32 Ranges = bParallel
+            ? FMath::Min3(FMath::DivideAndRoundUp(Slots, 16), 8, FMath::Max(1, FTaskGraphInterface::Get().GetNumWorkerThreads()))
+            : 1;
+        if (Ranges == 1)
+        {
+            Run(0, Slots);
+            return;
+        }
+        ParallelFor(Name, Ranges, 1, [&](int32 Range)
+        {
+            Run(int32(int64(Range) * Slots / Ranges), int32(int64(Range + 1) * Slots / Ranges));
+        }, EParallelForFlags::None);
+    }
+
 	static TAutoConsoleVariable<int32> CVarDemo(TEXT("eco.R10Demo"), 0,
 		TEXT("R10 데모: 1 = 파이썬에서 배운 R10 두뇌 16 종을 이 맵 위에서 실시간으로 (서버·단독). 0 = 끔 (Play 중이면 바로 멈춤)."),
 		FConsoleVariableDelegate::CreateStatic(&UEcoR10DemoSubsystem::OnCVarChanged), ECVF_Default);
@@ -207,6 +238,11 @@ struct FEcoR10DemoState
 
 	// 코어
 	EcoR10::FWorld World;
+	EcoR10::FObservationFrame ObservationFrame;
+    TArray<FR10FootstepMemory> Footsteps;
+    TArray<FR10HearingHead> HearingHeads;
+    TArray<FR10HearingInput> HearingInputs;
+    int64 LastFootstep = 0;
 	std::vector<EcoR10::FSpecies> Species;
 	std::vector<EcoR10::FBrain> Brains;
 	std::vector<const EcoR10::FBrain*> BrainBySpecies;
@@ -234,7 +270,7 @@ struct FEcoR10DemoState
 	int64 CamUid = 0;
 	double CamLostAt = -1.0;
 	bool bTop = false;
-	bool bFree = false;
+	bool bFree = true;   // 플레이어 시점. 관찰 모드를 고를 때만 데모 카메라를 사용한다.
 	bool bShowText = true;
 	double Zoom = 1.0;
 	FVector CamFocus = FVector::ZeroVector;
@@ -319,7 +355,7 @@ static void ResolveR10DemoSettings(FEcoR10DemoState& S)
 	S.Seed = static_cast<uint64>(FMath::Max(Seed, 0));
 	FString At;
 	S.bHasAt = false;
-	if (FParse::Value(Cmd, TEXT("-EcoR10DemoAt="), At))
+	if (FParse::Value(Cmd, TEXT("-EcoR10DemoAt="), At, false))
 	{
 		TArray<FString> P;
 		At.ParseIntoArray(P, TEXT(","), true);
@@ -361,6 +397,7 @@ static void ResolveR10DemoSettings(FEcoR10DemoState& S)
 	}
 	FParse::Value(Cmd, TEXT("-EcoR10CamSpecies="), S.CamSpeciesId);
 	S.bCamBySize = FParse::Param(Cmd, TEXT("EcoR10CamBySize"));
+	S.bFree = S.CaptureDir.IsEmpty() && S.CamCycle <= 0.f && S.CamSpeciesId.IsEmpty() && !S.bCamBySize && Zoom <= 0.;
 }
 
 // eco.R10Demo.OnlyMap 안의 맵인가 (R9 eco.R9Demo.OnlyMap 과 같은 꼴: '/Game/X/LV' · '/Game/X/LV.LV' · 'LV').
@@ -567,6 +604,8 @@ void UEcoR10DemoSubsystem::Teardown(bool bRestoreView)
 		}
 	}
 	S.Bodies.Reset();
+    S.Footsteps.Reset();
+    S.LastFootstep = 0;
 	for (const TWeakObjectPtr<AActor>& H : S.Hidden)
 	{
 		if (AActor* A = H.Get())
@@ -651,6 +690,8 @@ bool UEcoR10DemoSubsystem::LoadInputs(FString& OutError)
 	S.Brains.clear();
 	S.Brains.resize(static_cast<size_t>(NS));
 	S.BrainBySpecies.assign(static_cast<size_t>(NS), nullptr);
+	S.HearingHeads.Reset();
+    S.HearingHeads.SetNum(NS);
 	TArray<FString> Have, Rule;
 	for (int32 k = 0; k < NS; ++k)
 	{
@@ -678,7 +719,10 @@ bool UEcoR10DemoSubsystem::LoadInputs(FString& OutError)
 			continue;
 		}
 		S.BrainBySpecies[static_cast<size_t>(k)] = &S.Brains[static_cast<size_t>(k)];
-		Have.Add(Id);
+		const FString HeadPath = FPaths::Combine(S.Dir,Id+TEXT(".r10footstep.json"));
+        if (FPaths::FileExists(HeadPath) && !S.HearingHeads[k].Load(HeadPath,Id,Bytes))
+            UE_LOG(LogEcoR10Demo, Warning, TEXT("Rejected incompatible footstep head for %s"),*Id);
+        Have.Add(Id);
 	}
 	S.BrainLine = FString::Printf(TEXT("배운 두뇌 %d 종 [%s] · 규칙 두뇌 %d 종 [%s]"), Have.Num(), *FString::Join(Have, TEXT(" ")), Rule.Num(),
 								  *FString::Join(Rule, TEXT(" ")));
@@ -1210,7 +1254,97 @@ bool UEcoR10DemoSubsystem::ScanAndBuild(FString& OutError, bool bLastTry)
 // 한 결정
 // -----------------------------------------------------------------------------
 
-void UEcoR10DemoSubsystem::StepSim()
+struct FEcoR10PhaseTiming
+{
+    double ObserveMs = 0;
+    double DecideMs = 0;
+};
+
+namespace
+{
+    // Candidate terrestrial hearing distances in metres, from the species cards and wolf profile.
+    double FootstepRange(const std::string& Id)
+    {
+        static const std::unordered_map<std::string, double> Ranges{
+            {"deer",40}, {"wolf",26}, {"boar",15.4}, {"bighorn",22.5}, {"buffalo",12.3},
+            {"horse",12.3}, {"jackrabbit",17}, {"rat",17}, {"leopard",19.5}, {"fox",23.5},
+            {"mink",23.5}, {"crow",14}, {"golden_eagle",14}};
+        const auto It = Ranges.find(Id);
+        return It == Ranges.end() ? 0. : It->second;
+    }
+
+    void CollectFootsteps(FEcoR10DemoState& S, UWorld& World, int32 Mode)
+    {
+        auto* Noise = World.GetSubsystem<UEcoNoiseSubsystem>();
+        auto* Regions = World.GetSubsystem<UEcologyWorldSubsystem>();
+        if (!Noise || !Regions) return;
+        const auto& W = S.World;
+        const double Now = S.Decisions * EcoR10DemoImpl::kDecisionS;
+        S.HearingInputs.Reset();
+        S.HearingInputs.SetNum(W.NumSlots());
+        S.Footsteps.SetNum(W.NumSlots());
+        for (int32 I = 0; I < W.NumSlots(); ++I)
+            S.Footsteps[I].Advance(W.Alive[I] ? W.Uid[I] : 0, Now);
+
+        TArray<FEcoNoiseEvent> Events;
+        Noise->GatherRecent(Events);
+        std::vector<int32> Candidates;
+        static const FName Tag(TEXT("Player.Footstep"));
+        for (const auto& E : Events)
+        {
+            if (E.Id <= S.LastFootstep || E.Tag != Tag) continue;
+            S.LastFootstep = E.Id;
+            if (!E.FootstepPlayer.IsValid() || E.Gait == EcoNoise::EGait::Unknown || E.Loudness <= 0) continue;
+            const auto Rows = S.ObservationFrame.Indexed ? S.ObservationFrame.Grid.Query(
+                (E.Position.X-S.X0)/100., (E.Position.Y-S.Y0)/100., E.MaxRange/100., Candidates) : EcoSpatialV3::FRows{};
+            for (int32 J = 0; J < Rows.Count(W.NumSlots()); ++J)
+            {
+                const int32 I = Rows.At(J);
+                if (!W.Alive[I] || W.Swimming[I]) continue;
+                FEcoFootstepProfile Profile;
+                Profile.HearingRange = 100. * FootstepRange(W.P(I).Id);
+                const FVector Pos(S.X0+100.*W.X[I], S.Y0+100.*W.Y[I], S.Z0+100.*W.DisplayZ(I));
+                const float Strength = EcoFootsteps::HearingStrength(Profile, FVector::Distance(Pos, E.Position), E.MaxRange, E.Loudness, 1.f, false);
+                if (Strength <= 0.f) continue;
+                const auto* Region = Regions->FindRegionAtPosition(Pos);
+                const FName Id = Region ? Region->RegionId : NAME_None;
+                const double Exposure = S.Footsteps[I].Hear(FObjectKey(E.FootstepPlayer.Get()), Id, uint8(E.Gait), Now, E.Id);
+                auto& Input = S.HearingInputs[I];
+                if (Strength >= Input.Strength)
+                {
+                    Input = {};
+                    Input.Strength = Strength;
+                    Input.Channels[int(E.Gait)-1] = Strength;
+                    const FVector2D Dir = FVector2D(E.Position-Pos).GetSafeNormal();
+                    Input.Channels[3] = Dir.X*W.Hx[I]+Dir.Y*W.Hy[I];
+                    Input.Channels[4] = Dir.Y*W.Hx[I]-Dir.X*W.Hy[I];
+                    Input.Channels[5] = FMath::Clamp((World.GetTimeSeconds()-E.EmittedAt)/UEcoNoiseSubsystem::EventLifetime,0.,1.);
+                    Input.Channels[7] = Exposure/(1.+Exposure);
+                    const auto* R = S.Footsteps[I].Regions.Find(Id);
+                    const auto* C = R ? R->Find(uint8(E.Gait)) : nullptr;
+                    Input.Channels[8] = C ? C->Risk(Now) : .5;
+                    const double Evidence = C ? C->OutcomeEvidence*C->Decay(Now) : 0.;
+                    Input.Channels[9] = Evidence/(1.+Evidence);
+                }
+                if (Mode == 2)
+                    UE_LOG(LogEcoR10Demo, Log, TEXT("Footstep id=%lld uid=%lld region=%s sim=%.3f exposure=%.9g"),
+                        E.Id, int64(W.Uid[I]), *Id.ToString(), Now, Exposure);
+            }
+        }
+    }
+}
+
+static void DecideHearingRange(FEcoR10DemoState& S, int32 Begin, int32 End, bool ApplyHead)
+{
+    EcoR10::DecideRangeAdjusted(S.World,S.BrainBySpecies,S.Obs,S.Seed,S.World.Decisions,Begin,End,S.Actions,
+        [&](int Slot,int Species,float* Logits)
+        {
+            if (ApplyHead && S.HearingInputs.IsValidIndex(Slot) && S.HearingHeads.IsValidIndex(Species))
+                S.HearingHeads[Species].Apply(Logits,S.HearingInputs[Slot]);
+        });
+}
+
+void UEcoR10DemoSubsystem::StepSim(int32 ParallelMode, FEcoR10PhaseTiming* Timing)
 {
 	FEcoR10DemoState& S = *State;
 	EcoR10::FWorld& Wd = S.World;
@@ -1221,8 +1355,29 @@ void UEcoR10DemoSubsystem::StepSim()
 	S.PHy = Wd.Hy;
 	S.PUid = Wd.Uid;
 	S.PAlive = Wd.Alive;
-	Wd.Observe(S.Obs);
-	EcoR10::DecideActions(Wd, S.BrainBySpecies, S.Obs, S.Seed, Wd.Decisions, S.Actions);   // 결정 번호 = 코어 Decisions (개체마다 시드 U)
+    const int32 Slots = Wd.NumSlots();
+    const int32 Mask = ParallelMode < 0 ? (Slots >= 128 ? 3 : 0) : ParallelMode;
+    const double Start = Timing ? FPlatformTime::Seconds() : 0.;
+    S.Obs.assign(size_t(Slots) * EcoR10::kObsDim, 0.f);
+    Wd.PrepareObservationFrame(S.ObservationFrame, true);
+    const int32 FootstepMode = EcoR10DemoImpl::CVarFootstepMemory.GetValueOnGameThread();
+    if (FootstepMode > 0) CollectFootsteps(S, *GetWorld(), FootstepMode);
+    else if (!S.Footsteps.IsEmpty()) S.Footsteps.Reset();
+    EcoR10DemoImpl::RunSlotRanges(TEXT("R10.Observe"), Slots, (Mask & 1) != 0, [&](int32 Begin, int32 End)
+    {
+        Wd.ObserveRange(S.ObservationFrame, Begin, End, S.Obs.data());
+    });
+    const double Observed = Timing ? FPlatformTime::Seconds() : 0.;
+    S.Actions.assign(Slots, EcoR10::ActWatch);
+    EcoR10DemoImpl::RunSlotRanges(TEXT("R10.Decide"), Slots, (Mask & 2) != 0, [&](int32 Begin, int32 End)
+    {
+        DecideHearingRange(S,Begin,End,FootstepMode == 3);
+    });
+    if (Timing)
+    {
+        Timing->ObserveMs = (Observed - Start) * 1000.;
+        Timing->DecideMs = (FPlatformTime::Seconds() - Observed) * 1000.;
+    }
 	Wd.Step(S.Actions.data());
 	++S.Decisions;
 	const double Now = GetWorld()->GetTimeSeconds();
@@ -1303,6 +1458,10 @@ FVector UEcoR10DemoSubsystem::BodyLocation(int32 i, double Alpha) const
 // 틱
 // -----------------------------------------------------------------------------
 
+#if WITH_DEV_AUTOMATION_TESTS
+#include "AI/Policy/R10/Tests/EcoR10FootstepRoute.inl"
+#endif
+
 void UEcoR10DemoSubsystem::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
@@ -1346,6 +1505,15 @@ void UEcoR10DemoSubsystem::Tick(float DeltaTime)
 		}
 		S.Phase = FEcoR10DemoState::EPhase::Running;
 		S.RunningSince = Now;
+#if WITH_DEV_AUTOMATION_TESTS
+        if (FParse::Param(FCommandLine::Get(), TEXT("EcoR10FootstepRouteQA")))
+        {
+            const bool Passed = RunFootstepRouteQA(S, *GetWorld());
+            UE_LOG(LogEcoR10Demo, Display, TEXT("FootstepRouteQA %s"), Passed ? TEXT("PASS") : TEXT("FAIL"));
+            FPlatformMisc::RequestExitWithStatus(false, Passed ? 0 : 1);
+            return;
+        }
+#endif
 		S.NextLogAt = 30.0;
 		S.Acc = 0.0;
 		S.NextCycleAt = Now + FMath::Max(1.0f, S.CamCycle);
@@ -1366,7 +1534,7 @@ void UEcoR10DemoSubsystem::Tick(float DeltaTime)
 	int32 Steps = 0;
 	while (S.Acc >= EcoR10DemoImpl::kDecisionS && Steps < 6)
 	{
-		StepSim();
+		StepSim(EcoR10DemoImpl::CVarParallel.GetValueOnGameThread());
 		S.Acc -= EcoR10DemoImpl::kDecisionS;
 		++Steps;
 	}
@@ -1382,7 +1550,7 @@ void UEcoR10DemoSubsystem::Tick(float DeltaTime)
 		S.NextHideAt = Now + 2.0;
 	}
 	HandleKeys();
-	if (S.CamCycle > 0.0f && Now >= S.NextCycleAt)
+	if (!S.bFree && S.CamCycle > 0.0f && Now >= S.NextCycleAt)
 	{
 		S.NextCycleAt = Now + S.CamCycle;
 		PickSubject(S.CamSpecies, 1);
@@ -1715,7 +1883,6 @@ void UEcoR10DemoSubsystem::PickSubject(int32 Species, int32 Dir)
 	const TArray<int32> L = AliveOf(Sp);
 	S.CamUid = L.IsEmpty() ? 0 : Wd.Uid[static_cast<size_t>(L[0])];
 	S.bTop = false;
-	S.bFree = false;
 	S.CamLostAt = -1.0;
 	(void)Species;
 }
@@ -1731,10 +1898,12 @@ void UEcoR10DemoSubsystem::HandleKeys()
 	const EcoR10::FWorld& Wd = S.World;
 	if (PC->WasInputKeyJustPressed(EKeys::N))
 	{
+		S.bFree = false;
 		PickSubject(-1, 1);
 	}
 	if (PC->WasInputKeyJustPressed(EKeys::P))
 	{
+		S.bFree = false;
 		PickSubject(-1, -1);
 	}
 	if (PC->WasInputKeyJustPressed(EKeys::Period) || PC->WasInputKeyJustPressed(EKeys::Comma))
@@ -1984,7 +2153,11 @@ void UEcoR10DemoSubsystem::DrawOverlay(UCanvas* Canvas, APlayerController* PC)
 								  UTF8_TO_TCHAR(S.Species[static_cast<size_t>(k)].Id.c_str()), Alive[k], S.DeathBy[1][k], S.DeathBy[2][k], S.DeathBy[3][k],
 								  S.Births[k]));
 	}
-	for (int32 i = 0; i < Wd.NumSlots(); ++i)
+	if (S.bFree)
+	{
+		Lines.Add(TEXT("카메라: 플레이어 캐릭터"));
+	}
+	for (int32 i = 0; !S.bFree && i < Wd.NumSlots(); ++i)
 	{
 		if (Wd.Alive[static_cast<size_t>(i)] && Wd.Uid[static_cast<size_t>(i)] == S.CamUid)
 		{
@@ -1994,7 +2167,7 @@ void UEcoR10DemoSubsystem::DrawOverlay(UCanvas* Canvas, APlayerController* PC)
 			break;
 		}
 	}
-	Lines.Add(TEXT("N/P 종 · , . 개체 · T 위에서 · F 자유 · - = 거리 · H 글"));
+	Lines.Add(TEXT("F 캐릭터/관찰 전환 · N/P 종 · , . 개체 · T 위에서 · - = 거리 · H 글"));
 	const float Scale = FMath::Clamp(Canvas->ClipY / 1080.0f, 0.8f, 2.0f);
 	const float LineH = 15.0f * Scale;
 	const float BoxW = 430.0f * Scale;
@@ -2011,3 +2184,7 @@ void UEcoR10DemoSubsystem::DrawOverlay(UCanvas* Canvas, APlayerController* PC)
 		Y += LineH;
 	}
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "AI/Policy/R10/Tests/EcoR10ParallelStepTest.inl"
+#endif

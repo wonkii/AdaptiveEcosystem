@@ -30,6 +30,8 @@ public:
 	bool StartClock(int32 WorldEpoch, double DaySeconds, double NightSeconds);
 	bool AdvanceClock(double DeltaSeconds);
 	bool GetSnapshotAt(double TimeSeconds, FEcoServerTimeSnapshot& Out) const;
+	/** Fractional cycle coordinate, including both phases of the active provider's day. */
+	bool GetEcologyDaysAt(double TimeSeconds, int32& OutEpoch, double& OutDays) const;
 
 	UFUNCTION(BlueprintPure, Category="Ecology|Time")
 	FEcoServerTimeSnapshot GetServerTime() const { return Current; }

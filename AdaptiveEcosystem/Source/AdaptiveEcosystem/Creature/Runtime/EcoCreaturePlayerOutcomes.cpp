@@ -1,5 +1,6 @@
 #include "Creature/Runtime/EcoCreatureIntegrationSpawner.h"
 #include "AI/Policy/EcoDeerEncounterLearning.h"
+#include "AI/Policy/EcoDeerFootstepHabituation.h"
 #include "AI/Policy/EcoPolicyV3IntegratedSubsystem.h"
 #include "AI/Policy/EcoPolicyV3IntegratedFragments.h"
 #include "AI/Policy/EcoPolicyV3Fragments.h"
@@ -10,6 +11,7 @@
 #include "MassEntityManager.h"
 #include "World/EcoWorldClockSubsystem.h"
 #include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 #include "Engine/World.h"
 #include "Player/EcoPlayerState.h"
 #include "Player/EcoMeleeHitComponent.h"
@@ -130,6 +132,10 @@ void AEcoCreatureIntegrationSpawner::ApplyPlayerDamage(APawn& Attacker, FMassEnt
         {
             const FName Region = EM.GetFragmentDataChecked<FEcoRegionFragment>(Best).CurrentRegionId;
             const double Fraction = (Before - Vitals.HP) / Vitals.MaxHP;
+            if (bEnableDeerFootstepHabituation)
+                if (auto* Footsteps = GetWorld()->GetSubsystem<UEcoDeerFootstepHabituation>())
+                    Footsteps->Damage(Region, EM.GetFragmentDataChecked<FEcoIdentityFragment>(Best).StableAgentId,
+                        Cast<APlayerController>(Attacker.GetController()), Time.ServerTimeSeconds, Before - Vitals.HP);
             RecordDeerPlayerExperience(Region, Time.ServerTimeSeconds, false, Fraction);
             if (auto* Learning = GetWorld()->GetSubsystem<UEcoDeerEncounterLearning>())
                 Learning->RecordOutcome(*this, Region, EM.GetFragmentDataChecked<FEcoIdentityFragment>(Best).StableAgentId,

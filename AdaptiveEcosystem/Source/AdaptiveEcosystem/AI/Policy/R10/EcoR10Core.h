@@ -16,6 +16,8 @@
 // 실행 판 확률 뽑기의 U 는 세계 난수가 아니라 HashUnit(Seed, uid, 결정 번호) — 개체마다 시드(계약 select).
 #pragma once
 
+#include "../EcoSpatialIndexV3.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -719,9 +721,11 @@ inline bool LoadBrain(const uint8_t* Data, size_t Len, FBrain& Out, std::string*
 }
 
 /** policy.forward_np — 로짓 24 (마스크 전). float32 셈. */
-inline void BrainLogits(const FBrain& Bn, const float* Obs, float* OutLogits)
+inline void BrainLogitsWithScratch(const FBrain& Bn, const float* Obs, float* OutLogits,
+                                   std::vector<float>& h1, std::vector<float>& h2)
 {
-    std::vector<float> h1(static_cast<size_t>(Bn.H1)), h2(static_cast<size_t>(Bn.H2));
+    h1.resize(static_cast<size_t>(Bn.H1));
+    h2.resize(static_cast<size_t>(Bn.H2));
     for (int r = 0; r < Bn.H1; ++r)
     {
         const float* wr = Bn.W0.data() + static_cast<size_t>(r) * Bn.In;
@@ -743,6 +747,12 @@ inline void BrainLogits(const FBrain& Bn, const float* Obs, float* OutLogits)
         for (int k = 0; k < Bn.H2; ++k) { s += h2[static_cast<size_t>(k)] * wr[k]; }
         OutLogits[r] = s + Bn.B2[static_cast<size_t>(r)];
     }
+}
+
+inline void BrainLogits(const FBrain& brain, const float* obs, float* logits)
+{
+    std::vector<float> h1, h2;
+    BrainLogitsWithScratch(brain, obs, logits, h1, h2);
 }
 
 /** policy.mask_from_obs — 몸이 못 하는 행동을 감각의 몸 벡터(b_swim·b_fly·b_burst)와 burst_ready 로 막는다. */
@@ -941,6 +951,16 @@ struct FEvent
 };
 
 struct FCarcass { double X = 0, Y = 0, Z = 0, Meat = 0; int Species = -1; };   // Z = 그 칸 땅 높이 (화면용 절대 m)
+
+struct FObservationFrame
+{
+    std::vector<size_t> Cells;
+    std::vector<double> Heights, Sight;
+    std::vector<uint8_t> NearSurface, Hiding;
+    EcoSpatialV3::FGrid Grid;
+    double Light = 0.0;
+    bool Indexed = false;
+};
 
 class FWorld
 {
@@ -1310,35 +1330,55 @@ public:
     }
 
     // ---------------------------------------------------------------------------------------------- 감각 (senses.observe)
-    void Observe(std::vector<float>& Obs) const
+    void PrepareObservationFrame(FObservationFrame& frame, bool useGrid,
+                                 EcoSpatialV3::FMeasure* neighborTiming = nullptr) const
     {
         const size_t n = static_cast<size_t>(NSlots);
-        Obs.assign(n * kObsDim, 0.0f);
         const double tsec = static_cast<double>(T) * kStepS;
-        const double light = 0.5 + 0.5 * std::cos(2.0 * kPi * (tsec / (static_cast<double>(kDaySteps) * kStepS)));
-        // 슬롯마다 미리
-        std::vector<size_t> cs(n);
-        std::vector<double> hz(n), sightEff(n);
-        std::vector<uint8_t> nearSurf(n), hiding(n);
+        frame.Light = 0.5 + 0.5 * std::cos(2.0 * kPi * (tsec / (static_cast<double>(kDaySteps) * kStepS)));
+        frame.Cells.resize(n);
+        frame.Heights.resize(n);
+        frame.Sight.resize(n);
+        frame.NearSurface.resize(n);
+        frame.Hiding.resize(n);
         for (size_t i = 0; i < n; ++i)
         {
             const FSpecies& p = Species[static_cast<size_t>(Sp[i])];
-            cs[i] = Cell(X[i], Y[i]);
-            const double gz = GZ[cs[i]];
-            hz[i] = Airborne[i] ? gz + Z[i] : (Swimming[i] ? Z[i] : gz);
-            nearSurf[i] = Z[i] >= SurfaceAt(cs[i]) - 0.5;
-            hiding[i] = (Action[i] == ActHide) && (Speed[i] < 0.2);
+            frame.Cells[i] = Cell(X[i], Y[i]);
+            const double gz = GZ[frame.Cells[i]];
+            frame.Heights[i] = Airborne[i] ? gz + Z[i] : (Swimming[i] ? Z[i] : gz);
+            frame.NearSurface[i] = Z[i] >= SurfaceAt(frame.Cells[i]) - 0.5;
+            frame.Hiding[i] = (Action[i] == ActHide) && (Speed[i] < 0.2);
             const double nv = p.NightVision;
-            sightEff[i] = p.SightM * (nv + (1.0 - nv) * light) * ((Rain > 0.5) ? Rules.RainSight : 1.0);
+            frame.Sight[i] = p.SightM * (nv + (1.0 - nv) * frame.Light) * ((Rain > 0.5) ? Rules.RainSight : 1.0);
         }
+        frame.Indexed = useGrid && NSlots >= 64;
+        if (frame.Indexed)
+        {
+            EcoSpatialV3::FScope buildTime(neighborTiming);
+            struct FPoint { double X, Y; };
+            frame.Grid.Build(NSlots, 20.0, [&](int slot) { return FPoint{X[slot], Y[slot]}; });
+        }
+    }
+
+    // Output is pre-sized and zeroed. Each range owns its output rows and scratch.
+    void ObserveRange(const FObservationFrame& frame, size_t begin, size_t end, float* output,
+                      EcoSpatialV3::FMeasure* neighborTiming = nullptr) const
+    {
+        const auto& cs = frame.Cells;
+        const auto& hz = frame.Heights;
+        const auto& sightEff = frame.Sight;
+        const auto& nearSurf = frame.NearSurface;
+        const auto& hiding = frame.Hiding;
+        const double light = frame.Light;
         static const double rayD[] = {0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0, 12.0, 16.0, 24.0, 32.0, 48.0, 60.0};
         static const double foodD[] = {1.0, 2.5, 5.0, 9.0};
         const double spread[] = {-15.0 * kDegToRad, 0.0 * kDegToRad, 15.0 * kDegToRad};
         const double trend = (Level - LevelPrev) / kStepS;
         std::vector<std::pair<double, int>> visList;
-        visList.reserve(n);
+        std::vector<int32_t> candidates;
         double ob[kObsDim];
-        for (size_t i = 0; i < n; ++i)
+        for (size_t i = begin; i < end; ++i)
         {
             if (!Alive[i]) { continue; }
             const int ii = static_cast<int>(i);
@@ -1474,11 +1514,16 @@ public:
             ob[kHereLo + 4] = SlopeDeg(c) / 90.0;
             ob[kHereLo + 5] = 1.0 - Lg(shelterD, kDistRef, kDistMax);
             // ---- 다른 동물 8 × 12 · 같은 종 4
+            EcoSpatialV3::FScope neighborTime(neighborTiming);
             visList.clear();
             int kinCnt = 0;
             double kinX = 0.0, kinY = 0.0, kinSpd = 0.0;
-            for (size_t jv = 0; jv < n; ++jv)
+            // Hiding can only shorten sight. Keep the original slot order for kin sums and ties.
+            const auto rows = frame.Indexed ? frame.Grid.Query(X[i], Y[i], sightEff[i], candidates) : EcoSpatialV3::FRows{};
+            const int count = rows.Count(NSlots);
+            for (int row = 0; row < count; ++row)
             {
+                const size_t jv = static_cast<size_t>(rows.At(row));
                 if (jv == i || !Alive[jv]) { continue; }
                 const double dxm = X[jv] - X[i], dym = Y[jv] - Y[i];
                 const double dist = std::hypot(dxm, dym);
@@ -1551,9 +1596,17 @@ public:
             ob[kEnvLo + 3] = Temp;
             ob[kEnvLo + 4] = Slg(trend, 0.005, 0.1);
             ob[kEnvLo + 5] = 0.0;
-            float* out = Obs.data() + i * kObsDim;
+            float* out = output + i * kObsDim;
             for (int k = 0; k < kObsDim; ++k) { out[k] = p.OMask[k] ? static_cast<float>(Clamp(ob[k], -1.0, 1.0)) : 0.0f; }
         }
+    }
+
+    void Observe(std::vector<float>& obs, bool useGrid = true, EcoSpatialV3::FMeasure* timing = nullptr) const
+    {
+        FObservationFrame frame;
+        PrepareObservationFrame(frame, useGrid, timing);
+        obs.assign(static_cast<size_t>(NSlots) * kObsDim, 0.0f);
+        ObserveRange(frame, 0, NSlots, obs.data(), timing);
     }
 
 private:
@@ -2142,14 +2195,14 @@ private:
 };
 
 /** 결정마다 행동 고르기: 두뇌가 있는 종 = 확률 뽑기 (U = HashUnit(Seed, uid, Decision)), 없는 종 = 공통 규칙 두뇌. 죽은 칸 = 지켜보기. */
-inline void DecideActions(const FWorld& W, const std::vector<const FBrain*>& BrainBySpecies, const std::vector<float>& Obs, uint64_t Seed,
-                          int64_t Decision, std::vector<int>& OutActions)
+template<class AdjustLogits>
+inline void DecideRangeAdjusted(const FWorld& W, const std::vector<const FBrain*>& BrainBySpecies, const std::vector<float>& Obs, uint64_t Seed,
+                          int64_t Decision, int begin, int end, std::vector<int>& OutActions, AdjustLogits Adjust)
 {
-    const int n = W.NumSlots();
-    OutActions.assign(static_cast<size_t>(n), ActWatch);
+    std::vector<float> h1, h2;
     float logits[kNumActions];
     bool mask[kNumActions];
-    for (int i = 0; i < n; ++i)
+    for (int i = begin; i < end; ++i)
     {
         const size_t iu = static_cast<size_t>(i);
         if (!W.Alive[iu]) { continue; }
@@ -2158,7 +2211,8 @@ inline void DecideActions(const FWorld& W, const std::vector<const FBrain*>& Bra
         const FBrain* bn = (sp >= 0 && sp < static_cast<int>(BrainBySpecies.size())) ? BrainBySpecies[static_cast<size_t>(sp)] : nullptr;
         if (bn)
         {
-            BrainLogits(*bn, o, logits);
+            BrainLogitsWithScratch(*bn, o, logits, h1, h2);
+            Adjust(i, sp, logits);
             MaskFromObs(o, mask);
             OutActions[iu] = SampleFromLogits(logits, mask, HashUnit(Seed, W.Uid[iu], Decision));
         }
@@ -2167,6 +2221,17 @@ inline void DecideActions(const FWorld& W, const std::vector<const FBrain*>& Bra
             OutActions[iu] = RuleDecide(o);
         }
     }
+}
+inline void DecideRange(const FWorld& W, const std::vector<const FBrain*>& BrainBySpecies, const std::vector<float>& Obs, uint64_t Seed,
+                          int64_t Decision, int begin, int end, std::vector<int>& OutActions)
+{
+    DecideRangeAdjusted(W, BrainBySpecies, Obs, Seed, Decision, begin, end, OutActions, [](int,int,float*) {});
+}
+inline void DecideActions(const FWorld& W, const std::vector<const FBrain*>& BrainBySpecies, const std::vector<float>& Obs, uint64_t Seed,
+                          int64_t Decision, std::vector<int>& OutActions)
+{
+    OutActions.assign(static_cast<size_t>(W.NumSlots()), ActWatch);
+    DecideRange(W, BrainBySpecies, Obs, Seed, Decision, 0, W.NumSlots(), OutActions);
 }
 }  // namespace EcoR10
 
